@@ -30,7 +30,10 @@ export async function ensureDir(dir: string): Promise<void> {
 export async function readJson<T>(filePath: string, defaultValue: T): Promise<T> {
   try {
     const raw = await fs.promises.readFile(filePath, 'utf-8');
-    return JSON.parse(raw) as T;
+    const parsed = JSON.parse(raw);
+    // v2-dev saves { version, data }; without unwrapping it the renderer crashes on launch.
+    const wrapped = typeof parsed?.version === 'number' && 'data' in parsed;
+    return (wrapped ? parsed.data : parsed) as T;
   } catch {
     return defaultValue;
   }
