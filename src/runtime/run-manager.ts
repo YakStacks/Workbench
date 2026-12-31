@@ -58,13 +58,16 @@ export interface RunStats {
 
 export class RunManager {
   private store: Store;
+  private redact: (value: any) => any;
   private window: BrowserWindow | null;
   private runs: Map<string, RunMetadata> = new Map();
   private maxHistorySize: number = 100;
   private runHistory: RunMetadata[] = [];
 
-  constructor(store: Store, window: BrowserWindow | null = null) {
+  /** `redact` strips secrets: run records are saved to disk in plain text and exported in bug reports. */
+  constructor(store: Store, redact: (value: any) => any, window: BrowserWindow | null = null) {
     this.store = store;
+    this.redact = redact;
     this.window = window;
     this.loadState();
   }
@@ -95,7 +98,7 @@ export class RunManager {
     const run: RunMetadata = {
       runId,
       toolName,
-      toolInput,
+      toolInput: this.redact(toolInput),
       state: 'queued',
       triggerSource,
       startTime: Date.now(),
@@ -132,8 +135,8 @@ export class RunManager {
     run.state = 'completed';
     run.endTime = Date.now();
     run.duration = run.endTime - run.startTime;
-    run.output = output;
-    if (lastSnippet) run.lastOutputSnippet = lastSnippet;
+    run.output = this.redact(output);
+    if (lastSnippet) run.lastOutputSnippet = this.redact(lastSnippet);
 
     this.moveToHistory(runId);
     this.emitUpdate(run);
@@ -150,7 +153,7 @@ export class RunManager {
     run.state = 'failed';
     run.endTime = Date.now();
     run.duration = run.endTime - run.startTime;
-    run.error = error;
+    run.error = this.redact(error);
 
     this.moveToHistory(runId);
     this.emitUpdate(run);
@@ -196,7 +199,7 @@ export class RunManager {
     const run = this.runs.get(runId);
     if (!run || run.state !== 'running') return;
 
-    run.lastOutputSnippet = snippet;
+    run.lastOutputSnippet = this.redact(snippet);
     this.emitUpdate(runId);
     // Don't persist on every snippet update - too frequent
   }
@@ -209,6 +212,7 @@ export class RunManager {
     stderr?: string;
     exitCode?: number | null;
   }): void {
+    data = this.redact(data);
     const run = this.runs.get(runId);
     if (!run) {
       // Check history
@@ -382,7 +386,8 @@ export class RunManager {
    */
   private loadState(): void {
     try {
-      const saved = this.store.get('runManager') as any;
+      // Also cleans records saved before redaction existed
+      const saved = this.redact(this.store.get('runManager')) as any;
       if (!saved) return;
 
       // Restore active runs
@@ -404,6 +409,7 @@ export class RunManager {
       if (saved.history && Array.isArray(saved.history)) {
         this.runHistory = saved.history;
       }
+      this.persistState();
 
       console.log(`[RunManager] Loaded ${this.runs.size} active runs, ${this.runHistory.length} history`);
     } catch (error) {
