@@ -35,9 +35,9 @@ import { ensureDir, readJson, writeJsonAtomic } from "./storage";
 
 const store = new Store();
 const permissionManager = new PermissionManager(store);
-const runManager = new RunManager(store);
-const processRegistry = new ProcessRegistry();
 const secretsManager = new SecretsManager(store);
+const runManager = new RunManager(store, (value) => secretsManager.redactSecretsFromObject(value));
+const processRegistry = new ProcessRegistry();
 const manifestRegistry = new ToolManifestRegistry();
 const previewManager = new PreviewManager();
 const memoryManager = new MemoryManager(store);
@@ -2693,7 +2693,7 @@ ipcMain.handle("tools:run", async (_e, name: string, input: any) => {
 
     // V3: Record successful tool usage for adaptive scoring
     if (isFeatureEnabled("V3_USAGE_TRACKING")) {
-      toolDispatcher.recordToolUsage(name, JSON.stringify(input).slice(0, 200), true);
+      toolDispatcher.recordToolUsage(name, JSON.stringify(secretsManager.redactSecretsFromObject(input)).slice(0, 200), true);
       store.set("toolUsageData", toolDispatcher.getUsageData());
     }
 
@@ -2721,7 +2721,7 @@ ipcMain.handle("tools:run", async (_e, name: string, input: any) => {
 
     // V3: Record failed tool usage
     if (isFeatureEnabled("V3_USAGE_TRACKING")) {
-      toolDispatcher.recordToolUsage(name, JSON.stringify(input).slice(0, 200), false);
+      toolDispatcher.recordToolUsage(name, JSON.stringify(secretsManager.redactSecretsFromObject(input)).slice(0, 200), false);
       store.set("toolUsageData", toolDispatcher.getUsageData());
     }
 
@@ -4377,7 +4377,7 @@ ipcMain.handle("dispatch:rankTools", (_e, query: string) => {
 // V3: Record tool usage for adaptive scoring
 ipcMain.handle("dispatch:recordUsage", (_e, toolName: string, query: string, success: boolean) => {
   if (!isFeatureEnabled("V3_USAGE_TRACKING")) return;
-  toolDispatcher.recordToolUsage(toolName, query, success);
+  toolDispatcher.recordToolUsage(toolName, secretsManager.redactSecretsFromObject(query), success);
   // Persist usage data
   store.set("toolUsageData", toolDispatcher.getUsageData());
 });
