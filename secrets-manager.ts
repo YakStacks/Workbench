@@ -47,6 +47,8 @@ export class SecretsManager {
   
   // Built-in redaction patterns
   private redactionRules: RedactionRule[] = [
+    // OpenAI / Anthropic / OpenRouter keys, whose dashes and underscores the next rule stops at
+    { pattern: /\bsk-[A-Za-z0-9_-]{20,}/g, replacement: '[REDACTED_KEY]' },
     // API keys (various formats)
     { pattern: /\b[A-Za-z0-9]{32,}\b/g, replacement: '[REDACTED_KEY]' },
     // Bearer tokens
@@ -59,8 +61,8 @@ export class SecretsManager {
     { pattern: /gh[pousr]_[A-Za-z0-9]{36,}/g, replacement: '[REDACTED_GITHUB_TOKEN]' },
     // Generic secrets in key=value format
     { pattern: /(password|secret|token|key|apikey|api_key)=[^\s&]+/gi, replacement: '$1=[REDACTED]' },
-    // JSON-like secrets
-    { pattern: /("[^"]*(?:password|secret|token|key|apikey|api_key)[^"]*":\s*)"[^"]+"/gi, replacement: '$1"[REDACTED]"' },
+    // JSON-like secrets (bounded names: unbounded ones took ~50s on 500KB of text)
+    { pattern: /("[^"]{0,64}(?:password|secret|token|key|apikey|api_key)[^"]{0,64}":\s*)"[^"]+"/gi, replacement: '$1"[REDACTED]"' },
   ];
 
   constructor(store: Store) {
